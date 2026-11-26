@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mevalarni Tut!</title>
+<style>
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    min-height:100vh;
+    background: linear-gradient(180deg, #ffd8a8 0%, #ffeaa7 50%, #d4f7d4 100%);
+    font-family: 'Comic Sans MS', 'Trebuchet MS', sans-serif;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+  }
+  .top-bar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:16px 24px;
+    z-index:10;
+  }
+  .score-box, .lives-box{
+    background:#fff;
+    border-radius:20px;
+    padding:12px 22px;
+    font-size:20px;
+    font-weight:bold;
+    box-shadow:0 6px 0 #d8c49a, 0 10px 18px rgba(0,0,0,0.15);
+  }
+  .score-box{ color:#e67e22; }
+  .lives-box{ color:#e74c3c; }
+  .game-area{
+    position:relative;
+    flex:1;
+    overflow:hidden;
+  }
+  .fruit{
+    position:absolute;
+    font-size:44px;
+    top:-60px;
+    user-select:none;
+    animation: fall linear forwards;
+  }
+  @keyframes fall{
+    to{ transform: translateY(115vh); }
+  }
+  .basket{
+    position:absolute;
+    bottom:16px;
+    width:110px;
+    height:70px;
+    font-size:60px;
+    text-align:center;
+    line-height:70px;
+    transition: left 0.08s linear;
+    user-select:none;
+  }
+  .msg-center{
+    position:absolute;
+    top:38%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    text-align:center;
+    z-index:30;
+  }
+  .msg-center h1{
+    font-size:46px;
+    color:#e67e22;
+    text-shadow:0 4px 0 #fff;
+  }
+  .msg-center p{
+    font-size:22px;
+    color:#555;
+    margin-top:10px;
+  }
+  .start-btn{
+    margin-top:20px;
+    padding:14px 32px;
+    font-size:20px;
+    font-weight:bold;
+    border:none;
+    border-radius:30px;
+    background:#4ecdc4;
+    color:#fff;
+    box-shadow:0 6px 0 #2ba39a;
+    cursor:pointer;
+  }
+  .start-btn:active{ transform:translateY(4px); box-shadow:0 2px 0 #2ba39a; }
+  .float-text{
+    position:absolute;
+    font-size:24px;
+    font-weight:bold;
+    pointer-events:none;
+    animation: floatUp 0.8s ease forwards;
+  }
+  @keyframes floatUp{
+    0%{ transform:translateY(0); opacity:1; }
+    100%{ transform:translateY(-50px); opacity:0; }
+  }
+  .hint{
+    position:absolute;
+    bottom:14px;
+    left:50%;
+    transform:translateX(-50%);
+    color:#777;
+    font-size:14px;
+  }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="score-box">🍎 Ball: <span id="score">0</span></div>
+  <div class="lives-box">❤️ Jon: <span id="lives">3</span></div>
+</div>
+
+<div class="game-area" id="gameArea">
+  <div class="basket" id="basket" style="left:45%;">🧺</div>
+  <div class="hint">⬅️ ➡️ tugmalar bilan savatni yur, mevalarni tut, bombani tutma! 💣</div>
+</div>
+
+<script>
+  const gameArea = document.getElementById('gameArea');
+  const basket = document.getElementById('basket');
+  const scoreEl = document.getElementById('score');
+  const livesEl = document.getElementById('lives');
+
+  const goodItems = ['🍎','🍌','🍇','🍊','🍓','🍍'];
+  const badItem = '💣';
+
+  let score = 0;
+  let lives = 3;
+  let running = false;
+  let basketLeft = 45;
+  let spawnTimer = null;
+  let fallSpeed = 3.5;
+  let keys = { left:false, right:false };
+
+  function showStartScreen(title, subtitle, btnText){
+    const box = document.createElement('div');
+    box.className = 'msg-center';
+    box.id = 'startScreen';
+    box.innerHTML = `
+      <h1>${title}</h1>
+      <p>${subtitle}</p>
+      <button class="start-btn" id="startBtn">${btnText}</button>
+    `;
+    gameArea.appendChild(box);
+    document.getElementById('startBtn').addEventListener('click', startGame);
+  }
+
+  function startGame(){
+    const box = document.getElementById('startScreen');
+    if(box) box.remove();
+    score = 0;
+    lives = 3;
+    fallSpeed = 3.5;
+    basketLeft = 45;
+    scoreEl.textContent = score;
+    livesEl.textContent = lives;
+    document.querySelectorAll('.fruit').forEach(f=>f.remove());
+    running = true;
+    spawnLoop();
+  }
+
+  function spawnLoop(){
+    clearTimeout(spawnTimer);
+    if(!running) return;
+    spawnFruit();
+    const delay = 700 + Math.random()*500;
+    spawnTimer = setTimeout(spawnLoop, delay);
+  }
+
+  function spawnFruit(){
+    const isBad = Math.random() < 0.18;
+    const el = document.createElement('div');
+    el.className = 'fruit';
+    el.textContent = isBad ? badItem : goodItems[Math.floor(Math.random()*goodItems.length)];
+    el.dataset.bad = isBad ? '1' : '0';
+    el.style.left = (Math.random()*88)+'%';
+    const duration = fallSpeed + Math.random();
+    el.style.animationDuration = duration+'s';
+    gameArea.appendChild(el);
+
+    el.addEventListener('animationend', ()=>{
+      el.remove();
+    });
+
+    checkCollisionLoop(el);
+  }
+
+  function checkCollisionLoop(el){
+    const check = setInterval(()=>{
+      if(!running || !el.parentNode){ clearInterval(check); return; }
+      const fruitRect = el.getBoundingClientRect();
+      const basketRect = basket.getBoundingClientRect();
+      const hit = fruitRect.bottom >= basketRect.top + 10 &&
+                  fruitRect.bottom <= basketRect.bottom + 10 &&
+                  fruitRect.left < basketRect.right - 15 &&
+                  fruitRect.right > basketRect.left + 15;
+      if(hit){
+        clearInterval(check);
+        catchFruit(el);
+      }
+    }, 30);
+  }
+
+  function catchFruit(el){
+    const isBad = el.dataset.bad === '1';
+    const rect = el.getBoundingClientRect();
+    floatText(isBad ? '−1 ❤️' : '+10', rect.left, rect.top, isBad ? '#e74c3c' : '#2ecc71');
+    el.remove();
+
+    if(isBad){
+      lives--;
+      livesEl.textContent = lives;
+      if(lives <= 0) endGame();
+    } else {
+      score += 10;
+      scoreEl.textContent = score;
+      if(score % 50 === 0 && fallSpeed > 1.5) fallSpeed -= 0.3;
+    }
+  }
+
+  function floatText(text, x, y, color){
+    const t = document.createElement('div');
+    t.className = 'float-text';
+    t.textContent = text;
+    t.style.left = x+'px';
+    t.style.top = y+'px';
+    t.style.color = color;
+    document.body.appendChild(t);
+    setTimeout(()=> t.remove(), 800);
+  }
+
+  function endGame(){
+    running = false;
+    clearTimeout(spawnTimer);
+    document.querySelectorAll('.fruit').forEach(f=>f.remove());
+    showStartScreen('O\'yin tugadi! 🎮', `Sen ${score} ball to'plading!`, 'Qayta o\'ynash');
+  }
+
+  function moveBasket(){
+    if(keys.left) basketLeft -= 2.2;
+    if(keys.right) basketLeft += 2.2;
+    basketLeft = Math.max(0, Math.min(88, basketLeft));
+    basket.style.left = basketLeft+'%';
+    requestAnimationFrame(moveBasket);
+  }
+
+  window.addEventListener('keydown', (e)=>{
+    if(e.key === 'ArrowLeft') keys.left = true;
+    if(e.key === 'ArrowRight') keys.right = true;
+  });
+  window.addEventListener('keyup', (e)=>{
+    if(e.key === 'ArrowLeft') keys.left = false;
+    if(e.key === 'ArrowRight') keys.right = false;
+  });
+
+  let touchX = null;
+  gameArea.addEventListener('touchstart', e=> touchX = e.touches[0].clientX);
+  gameArea.addEventListener('touchmove', e=>{
+    const dx = e.touches[0].clientX - touchX;
+    basketLeft += dx * 0.05;
+    basketLeft = Math.max(0, Math.min(88, basketLeft));
+    basket.style.left = basketLeft+'%';
+    touchX = e.touches[0].clientX;
+  });
+
+  moveBasket();
+  showStartScreen('Mevalarni Tut! 🍓', 'Yaxshi mevalarni tut, bombani tutma!', 'O\'yinni boshlash');
+</script>
+
+</body>
+</html>
